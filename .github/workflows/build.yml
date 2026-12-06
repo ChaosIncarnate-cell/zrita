@@ -5,6 +5,11 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# Ein neuer Lauf bricht einen noch laufenden alten Lauf ab
+concurrency:
+  group: zrita-build
+  cancel-in-progress: true
+
 jobs:
   android-arm64:
     runs-on: ubuntu-latest
