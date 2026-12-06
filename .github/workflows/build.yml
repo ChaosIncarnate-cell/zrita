@@ -12,18 +12,27 @@ concurrency:
 
 jobs:
   android-arm64:
-    runs-on: ubuntu-latest
+    # Ubuntu 22.04 wie KDEs Krita-Android-Bauumgebung; kein Docker
+    runs-on: ubuntu-22.04
     timeout-minutes: 360
     env:
       KRITA_TAG: v6.0.5.1
-      BUILD_IMAGE: invent-registry.kde.org/sysadmin/ci-images/krita-android-sdk36-2204
     steps:
       - name: Speicherplatz freimachen
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL \
                       /usr/local/share/boost /usr/local/.ghcup /usr/share/swift
-          sudo docker image prune --all --force
           df -h /
+
+      - name: Werkzeuge installieren (wie KDE-Bauumgebung)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential git rsync automake libxml-parser-perl bison flex \
+              gettext gperf patchelf ccache unzip wget file \
+              python3-venv python3-pip python3-yaml python3-packaging python3-lxml
+          # CMake 3.31 wie bei KDE (CMake 4 bricht den Bau), Ninja per pip
+          python3 -m pip install --user "cmake==3.31.6" ninja
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
       - name: Zrita-Dateien holen
         uses: actions/checkout@v4
@@ -34,17 +43,10 @@ jobs:
           git -C krita apply --whitespace=nowarn "$GITHUB_WORKSPACE/zrita.patch"
           git -C krita status --short
 
-      - name: Bauen (im offiziellen KDE-Android-Image)
+      - name: Bauen
         run: |
-          mkdir -p out
-          chmod -R a+rwX krita out
-          docker pull "$BUILD_IMAGE"
-          docker run --rm \
-            -v "$GITHUB_WORKSPACE/krita:/src/krita" \
-            -v "$GITHUB_WORKSPACE/out:/out" \
-            -v "$GITHUB_WORKSPACE/ci:/ci:ro" \
-            "$BUILD_IMAGE" bash /ci/build-in-container.sh
-          ls -la out
+          cmake --version
+          bash ci/build.sh
 
       - name: Zrita-App hochladen
         if: always()

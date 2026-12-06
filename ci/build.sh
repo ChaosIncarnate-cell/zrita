@@ -1,15 +1,40 @@
 #!/bin/bash
-# Baut Zrita (angepasstes Krita) fuer Android arm64-v8a.
-# Laeuft im offiziellen KDE-Android-Bauimage, nachgebaut nach
-# build-tools/ci-scripts/android.yml aus dem Krita-Quellcode.
+# Baut Zrita (angepasstes Krita) fuer Android arm64-v8a direkt auf dem
+# GitHub-Rechner (Ubuntu 22.04), ohne Docker.
+# Nachgebaut nach KDEs Bauumgebung "krita-android-sdk36-2204"
+# (invent.kde.org/sysadmin/ci-images) und build-tools/ci-scripts/android.yml.
 set -eo pipefail
 
-. /var/lib/ci-files/setup-environment.sh
+SRC=$GITHUB_WORKSPACE/krita
+OUT=$GITHUB_WORKSPACE/out
+mkdir -p "$OUT"
 
-SRC=/src/krita
-OUT=/out
+# --- Android-Werkzeuge wie im KDE-Image ---------------------------------
+export ANDROID_ROOT=/opt/android-tooling
+export KDECI_ANDROID_SDK_ROOT=$ANDROID_ROOT/sdk
+export KDECI_ANDROID_NDK_ROOT=$ANDROID_ROOT/android-ndk-r27d/
+export ANDROID_HOME=$ANDROID_ROOT/sdk
+export ANDROID_SDK_ROOT=$ANDROID_ROOT/sdk
+export PATH="$ANDROID_ROOT/sdk/platform-tools/:$ANDROID_ROOT/cmdline-tools/bin/:$PATH"
+export JAVA_HOME=${JAVA_HOME_17_X64:-/usr/lib/jvm/temurin-17-jdk-amd64}
+export PATH="$JAVA_HOME/bin:$PATH"
+
+if [ ! -d "$KDECI_ANDROID_NDK_ROOT" ]; then
+    sudo mkdir -p "$ANDROID_ROOT"
+    sudo chown "$(id -u):$(id -g)" "$ANDROID_ROOT"
+    cd "$ANDROID_ROOT"
+    wget -q https://dl.google.com/android/repository/android-ndk-r27d-linux.zip
+    wget -q https://dl.google.com/android/repository/commandlinetools-linux-13114758_latest.zip
+    unzip -q ./android-ndk-*.zip
+    unzip -q ./commandlinetools-linux-*.zip
+    rm -f ./*.zip
+    yes | sdkmanager --sdk_root=$KDECI_ANDROID_SDK_ROOT --licenses > /dev/null || true
+    sdkmanager --sdk_root=$KDECI_ANDROID_SDK_ROOT platform-tools "platforms;android-36" \
+        "build-tools;30.0.3" "build-tools;36.0.0" > /dev/null
+fi
+
+# --- Krita-Abhaengigkeiten und Bau (wie Kritas android.yml) --------------
 cd "$SRC"
-
 git config --global --add safe.directory "$SRC"
 
 git clone https://invent.kde.org/packaging/krita-deps-management.git -b master --depth=1
